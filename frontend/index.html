@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stacks — local document chat</title>
+<style>
+:root {
+  --bg: #f4f7fb;
+  --panel: #ffffff;
+  --panel-raised: #f8fafc;
+  --border: #dbe3ec;
+
+  --text: #1f2937;
+  --text-dim: #6b7280;
+
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+
+  --accent: #0ea5e9;
+
+  --user-bubble: #2563eb;
+  --assistant-bubble: #ffffff;
+
+  --mono: 'IBM Plex Mono', Consolas, monospace;
+  --sans: 'IBM Plex Sans', Arial, sans-serif;
+}
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    height: 100vh;
+    display: flex;
+    overflow: hidden;
+  }
+
+  /* ---------- Sidebar ---------- */
+  aside {
+    width: 300px;
+    min-width: 300px;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 24px 20px;
+  }
+
+  .brand {
+    font-family: var(--mono);
+    font-size: 28px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--amber);
+    margin-bottom: 4px;
+  }
+  .brand-sub {
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-bottom: 28px;
+  }
+
+  .upload-zone {
+    border: 1px dashed var(--border);
+    border-radius: 6px;
+    padding: 20px 14px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .upload-zone:hover, .upload-zone.dragover {
+    border-color: var(--amber);
+    background: rgba(227, 178, 60, 0.05);
+  }
+  .upload-zone p {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--text-dim);
+  }
+  .upload-zone .plus {
+    font-family: var(--mono);
+    font-size: 20px;
+    color: var(--amber);
+    display: block;
+    margin-bottom: 6px;
+  }
+  #file-input { display: none; }
+
+  .shelf-label {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin: 24px 0 10px;
+  }
+
+  #doc-list {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .doc-card {
+    background: var(--panel-raised);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 9px 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .doc-card .name {
+    font-size: 12.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .doc-card .chunks {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-dim);
+    flex-shrink: 0;
+  }
+  .doc-card .del {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1;
+    padding: 0 2px;
+  }
+  .doc-card .del:hover { color: #c0655c; }
+
+  .empty-shelf {
+    font-size: 12px;
+    color: var(--text-dim);
+    font-style: italic;
+    padding: 6px 2px;
+  }
+
+  .status-line {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-top: 14px;
+    min-height: 16px;
+  }
+
+  /* ---------- Main chat ---------- */
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  header {
+    padding: 18px 28px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+  header h1 {
+    font-size: 15px;
+    margin: 0;
+    font-weight: 500;
+  }
+  header .model-tag {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--teal);
+    border: 1px solid var(--border);
+    padding: 2px 8px;
+    border-radius: 10px;
+  }
+
+  #chat-window {
+    flex: 1;
+    overflow-y: auto;
+    padding: 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .msg { max-width: 680px; display: flex; flex-direction: column; gap: 6px; }
+  .msg.user { align-self: flex-end; align-items: flex-end; }
+  .msg.assistant { align-self: flex-start; }
+
+  .bubble {
+    padding: 12px 16px;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+  }
+  .msg.user .bubble {
+    background: var(--amber);
+    color: #1a1508;
+    border-radius: 8px 8px 2px 8px;
+  }
+  .msg.assistant .bubble {
+    background: var(--panel-raised);
+    border: 1px solid var(--border);
+    border-radius: 8px 8px 8px 2px;
+  }
+
+  .citations {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .citation-tab {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--teal);
+    background: rgba(91, 140, 130, 0.12);
+    border: 1px solid rgba(91, 140, 130, 0.35);
+    border-radius: 4px;
+    padding: 3px 8px;
+  }
+
+  .empty-state {
+    margin: auto;
+    text-align: center;
+    color: var(--text-dim);
+    font-size: 13px;
+    max-width: 320px;
+  }
+  .empty-state .glyph {
+    font-family: var(--mono);
+    font-size: 26px;
+    color: var(--amber);
+    display: block;
+    margin-bottom: 10px;
+  }
+
+  #input-bar {
+    border-top: 1px solid var(--border);
+    padding: 16px 28px 22px;
+    display: flex;
+    gap: 10px;
+  }
+  #question-input {
+    flex: 1;
+    background: var(--panel-raised);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 12px 14px;
+    font-size: 14px;
+    font-family: var(--sans);
+    resize: none;
+  }
+  #question-input:focus { outline: none; border-color: var(--amber); }
+
+  #send-btn {
+    background: var(--amber);
+    color: #1a1508;
+    border: none;
+    border-radius: 6px;
+    padding: 0 20px;
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  #send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  #send-btn:hover:not(:disabled) { background: #edc35c; }
+
+  .typing-dots span {
+    display: inline-block;
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: var(--text-dim);
+    margin-right: 3px;
+    animation: pulse 1.2s infinite ease-in-out;
+  }
+  .typing-dots span:nth-child(2) { animation-delay: 0.15s; }
+  .typing-dots span:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes pulse { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+</style>
+</head>
+<body>
+
+<aside>
+  <div class="brand">Stacks</div>
+  <div class="brand-sub">local RAG · your files never leave this machine</div>
+
+  <div class="upload-zone" id="upload-zone">
+    <span class="plus">+</span>
+    <p>Drop a PDF here<br>or click to browse</p>
+  </div>
+  <input type="file" id="file-input" accept="application/pdf">
+
+  <div class="shelf-label">On the shelf</div>
+  <div id="doc-list"><div class="empty-shelf">No documents yet.</div></div>
+
+  <div class="status-line" id="status-line"></div>
+</aside>
+
+<main>
+  <header>
+    <h1>Ask your documents</h1>
+    <span class="model-tag" id="model-tag">ollama</span>
+  </header>
+
+  <div id="chat-window">
+    <div class="empty-state" id="empty-state">
+      <span class="glyph">?</span>
+      Upload a PDF on the left, then ask a question about it. Answers are grounded only in what you've uploaded.
+    </div>
+  </div>
+
+  <div id="input-bar">
+    <textarea id="question-input" rows="1" placeholder="Ask something about your documents…"></textarea>
+    <button id="send-btn">Ask</button>
+  </div>
+</main>
+
+<script>
+const API_BASE = window.location.origin; // backend serves this file, so same origin
+
+const chatWindow = document.getElementById('chat-window');
+const emptyState = document.getElementById('empty-state');
+const docList = document.getElementById('doc-list');
+const statusLine = document.getElementById('status-line');
+const uploadZone = document.getElementById('upload-zone');
+const fileInput = document.getElementById('file-input');
+const questionInput = document.getElementById('question-input');
+const sendBtn = document.getElementById('send-btn');
+
+// ---------- Document sidebar ----------
+async function refreshDocs() {
+  try {
+    const res = await fetch(`${API_BASE}/documents`);
+    const docs = await res.json();
+    if (docs.length === 0) {
+      docList.innerHTML = '<div class="empty-shelf">No documents yet.</div>';
+      return;
+    }
+    docList.innerHTML = docs.map(d => `
+      <div class="doc-card" data-id="${d.doc_id}">
+        <span class="name" title="${d.filename}">${d.filename}</span>
+        <span class="chunks">${d.chunks}c</span>
+        <button class="del" title="Remove">×</button>
+      </div>
+    `).join('');
+    docList.querySelectorAll('.doc-card').forEach(card => {
+      card.querySelector('.del').addEventListener('click', async () => {
+        await fetch(`${API_BASE}/documents/${card.dataset.id}`, { method: 'DELETE' });
+        refreshDocs();
+      });
+    });
+  } catch (e) {
+    statusLine.textContent = 'Backend not reachable.';
+  }
+}
+
+// ---------- Upload ----------
+uploadZone.addEventListener('click', () => fileInput.click());
+['dragover', 'dragleave', 'drop'].forEach(evt => {
+  uploadZone.addEventListener(evt, e => {
+    e.preventDefault();
+    uploadZone.classList.toggle('dragover', evt === 'dragover');
+  });
+});
+uploadZone.addEventListener('drop', e => {
+  if (e.dataTransfer.files.length) uploadFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => {
+  if (fileInput.files.length) uploadFile(fileInput.files[0]);
+});
+
+async function uploadFile(file) {
+  if (!file.name.toLowerCase().endsWith('.pdf')) {
+    statusLine.textContent = 'Only PDF files are supported.';
+    return;
+  }
+  statusLine.textContent = `Indexing ${file.name}…`;
+  const formData = new FormData();
+  formData.append('file', file);
+  try {
+    const res = await fetch(`${API_BASE}/upload`, { method: 'POST', body: formData });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || 'Upload failed');
+    }
+    const data = await res.json();
+    statusLine.textContent = `Added ${data.filename} (${data.chunks} chunks).`;
+    refreshDocs();
+  } catch (e) {
+    statusLine.textContent = e.message;
+  }
+}
+
+// ---------- Chat ----------
+function addMessage(role, text, citations) {
+  emptyState.style.display = 'none';
+  const msg = document.createElement('div');
+  msg.className = `msg ${role}`;
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  bubble.textContent = text;
+  msg.appendChild(bubble);
+
+  if (citations && citations.length) {
+    const cit = document.createElement('div');
+    cit.className = 'citations';
+    citations.forEach((c, i) => {
+      const tab = document.createElement('span');
+      tab.className = 'citation-tab';
+      tab.textContent = `[${i + 1}] ${c.source}`;
+      cit.appendChild(tab);
+    });
+    msg.appendChild(cit);
+  }
+  chatWindow.appendChild(msg);
+  chatWindow.scrollTop = chatWindow.scrollHeight;
+  return msg;
+}
+
+function addTypingIndicator() {
+  const msg = document.createElement('div');
+  msg.className = 'msg assistant';
+  msg.id = 'typing-indicator';
+  msg.innerHTML = `<div class="bubble"><span class="typing-dots"><span></span><span></span><span></span></span></div>`;
+  chatWindow.appendChild(msg);
+  chatWindow.scrollTop = chatWindow.scrollHeight;
+}
+
+function removeTypingIndicator() {
+  const el = document.getElementById('typing-indicator');
+  if (el) el.remove();
+}
+
+async function sendQuestion() {
+  const question = questionInput.value.trim();
+  if (!question) return;
+  addMessage('user', question);
+  questionInput.value = '';
+  sendBtn.disabled = true;
+  addTypingIndicator();
+
+  try {
+    const res = await fetch(`${API_BASE}/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question })
+    });
+    const data = await res.json();
+    removeTypingIndicator();
+    addMessage('assistant', data.answer, data.sources);
+  } catch (e) {
+    removeTypingIndicator();
+    addMessage('assistant', 'Something went wrong reaching the backend.');
+  } finally {
+    sendBtn.disabled = false;
+  }
+}
+
+sendBtn.addEventListener('click', sendQuestion);
+questionInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendQuestion();
+  }
+});
+
+refreshDocs();
+</script>
+
+</body>
+</html>
